@@ -110,6 +110,40 @@ class TableService {
     }
   }
 
+  // Actualizar detalles de mesa (número, zona)
+  async updateTableDetails(id, details) {
+    try {
+      const { zona, numero_en_zona } = details;
+
+      // Verificar que la mesa no esté ocupada
+      const currentTable = await this.getTableById(id);
+      if (currentTable.estado !== 'disponible') {
+        throw new Error('Solo se pueden editar mesas disponibles.');
+      }
+
+      // Verificar que el nuevo número no exista en la nueva zona
+      const existingTable = await database.getQuery(
+        'SELECT id FROM mesas WHERE zona = ? AND numero_en_zona = ? AND id != ?',
+        [zona, numero_en_zona, id]
+      );
+
+      if (existingTable) {
+        throw new Error(`Ya existe una mesa con el número ${numero_en_zona} en la zona ${zona}.`);
+      }
+
+      const identificador = `${zona.charAt(0).toUpperCase()}${numero_en_zona}`;
+      
+      await database.runQuery(
+        'UPDATE mesas SET zona = ?, numero_en_zona = ?, identificador = ? WHERE id = ?',
+        [zona, numero_en_zona, identificador, id]
+      );
+      
+      return await this.getTableById(id);
+    } catch (error) {
+      throw new Error(`Error al actualizar detalles de la mesa: ${error.message}`);
+    }
+  }
+
   // Abrir mesa (iniciar pedido)
   async openTable(id, usuarioId) {
     try {

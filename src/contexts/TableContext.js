@@ -1,8 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useAuth } from './AuthContext';
-
-const { ipcRenderer } = window.require ? window.require('electron') : {};
-const tableService = window.require ? window.require('../services/tableService') : null;
 
 const TableContext = createContext();
 
@@ -28,13 +25,56 @@ export const TableProvider = ({ children }) => {
     cuentas_impresas: 0
   });
 
+  const electronAPI = window.electronAPI?.table;
+
+  const updateStats = useCallback((currentTables) => {
+    const stats = {
+      total: currentTables.length,
+      disponibles: currentTables.filter(t => t.estado === 'disponible').length,
+      ocupadas: currentTables.filter(t => t.estado === 'ocupada').length,
+      cuentas_impresas: currentTables.filter(t => t.estado === 'cuenta_impresa').length
+    };
+    setTableStats(stats);
+  }, []);
+
+  const refreshTablesStatus = useCallback(async () => {
+    try {
+      if (!electronAPI) return;
+
+      const tablesData = await electronAPI.getTablesWithStatus();
+      setTables(tablesData);
+      updateStats(tablesData);
+    } catch (error) {
+      console.error('Error al refrescar estado de mesas:', error);
+    }
+  }, [electronAPI, updateStats]);
+
+  const loadTables = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      if (!electronAPI) {
+        throw new Error('La API de mesas de Electron no está disponible.');
+      }
+
+      await refreshTablesStatus();
+
+    } catch (error) {
+      const errorMessage = error.message || 'Error al cargar mesas';
+      setError(errorMessage);
+      console.error('Error al cargar mesas:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [electronAPI, refreshTablesStatus]);
+
   // Cargar todas las mesas al inicializar
   useEffect(() => {
     if (user) {
       loadTables();
-      loadTableStats();
     }
-  }, [user]);
+  }, [user, loadTables]);
 
   // Actualizar estado de las mesas cada 30 segundos
   useEffect(() => {
@@ -45,53 +85,7 @@ export const TableProvider = ({ children }) => {
 
       return () => clearInterval(interval);
     }
-  }, [user]);
-
-  // Función para cargar todas las mesas
-  const loadTables = async () => {
-    try {
-      setLoading(true);
-      setError('');
-
-      if (!tableService) {
-        throw new Error('Servicio de mesas no disponible');
-      }
-
-      const tablesData = await tableService.getAllTables();
-      setTables(tablesData);
-    } catch (error) {
-      const errorMessage = error.message || 'Error al cargar mesas';
-      setError(errorMessage);
-      console.error('Error al cargar mesas:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Función para cargar estadísticas de mesas
-  const loadTableStats = async () => {
-    try {
-      if (!tableService) return;
-
-      const stats = await tableService.getTableStats();
-      setTableStats(stats);
-    } catch (error) {
-      console.error('Error al cargar estadísticas de mesas:', error);
-    }
-  };
-
-  // Función para refrescar el estado de las mesas
-  const refreshTablesStatus = async () => {
-    try {
-      if (!tableService) return;
-
-      const tablesData = await tableService.getAllTables();
-      setTables(tablesData);
-      await loadTableStats();
-    } catch (error) {
-      console.error('Error al refrescar estado de mesas:', error);
-    }
-  };
+  }, [user, refreshTablesStatus]);
 
   // Obtener mesas por zona
   const getTablesByZone = (zona) => {
@@ -104,21 +98,14 @@ export const TableProvider = ({ children }) => {
       setLoading(true);
       setError('');
 
-      if (!tableService || !user) {
+      if (!electronAPI || !user) {
         throw new Error('Servicio no disponible o usuario no autenticado');
       }
 
-      const updatedTable = await tableService.openTable(tableId, user.id);
+      const updatedTable = await electronAPI.openOrder(tableId, user.id);
       
-      // Actualizar la mesa en el estado
-      setTables(prevTables => 
-        prevTables.map(table => 
-          table.id === tableId ? updatedTable : table
-        )
-      );
-
+      await refreshTablesStatus();
       setSelectedTable(updatedTable);
-      await loadTableStats();
 
       return updatedTable;
     } catch (error) {
@@ -136,21 +123,17 @@ export const TableProvider = ({ children }) => {
       setLoading(true);
       setError('');
 
-      if (!tableService) {
+      if (!electronAPI) {
         throw new Error('Servicio de mesas no disponible');
       }
 
-      const updatedTable = await tableService.updateTableOrder(tableId, orderDetails);
+      const updatedTable = await electronAPI.updateOrderStatus(tableId, orderDetails);
       
-      // Actualizar la mesa en el estado
-      setTables(prevTables => 
-        prevTables.map(table => 
-          table.id === tableId ? updatedTable : table
-        )
-      );
-
+      await refreshTablesStatus();
+      
       if (selectedTable && selectedTable.id === tableId) {
-        setSelectedTable(updatedTable);
+        const refreshedTable = await electronAPI.getAllTables().then(tables => tables.find(t => t.id === tableId));
+        setSelectedTable(refreshedTable);
       }
 
       return updatedTable;
@@ -169,24 +152,17 @@ export const TableProvider = ({ children }) => {
       setLoading(true);
       setError('');
 
-      if (!tableService) {
+      if (!electronAPI) {
         throw new Error('Servicio de mesas no disponible');
       }
 
-      const updatedTable = await tableService.printBill(tableId);
+      const updatedTable = await electronAPI.printPreTicket(tableId);
       
-      // Actualizar la mesa en el estado
-      setTables(prevTables => 
-        prevTables.map(table => 
-          table.id === tableId ? updatedTable : table
-        )
-      );
+      await refreshTablesStatus();
 
       if (selectedTable && selectedTable.id === tableId) {
         setSelectedTable(updatedTable);
       }
-
-      await loadTableStats();
 
       return updatedTable;
     } catch (error) {
@@ -198,69 +174,23 @@ export const TableProvider = ({ children }) => {
     }
   };
 
-  // Función para reabrir una mesa
-  const reopenTable = async (tableId) => {
+  // Función para cerrar una mesa (registrar venta)
+  const closeTable = async (tableId, cart, paymentMethod = 'efectivo', tip = 0) => {
     try {
       setLoading(true);
       setError('');
 
-      if (!tableService) {
-        throw new Error('Servicio de mesas no disponible');
-      }
-
-      const updatedTable = await tableService.reopenTable(tableId);
-      
-      // Actualizar la mesa en el estado
-      setTables(prevTables => 
-        prevTables.map(table => 
-          table.id === tableId ? updatedTable : table
-        )
-      );
-
-      if (selectedTable && selectedTable.id === tableId) {
-        setSelectedTable(updatedTable);
-      }
-
-      await loadTableStats();
-
-      return updatedTable;
-    } catch (error) {
-      const errorMessage = error.message || 'Error al reabrir mesa';
-      setError(errorMessage);
-      throw new Error(errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Función para cerrar una mesa (solo administradores)
-  const closeTable = async (tableId, paymentMethod = 'efectivo', tip = 0) => {
-    try {
-      setLoading(true);
-      setError('');
-
-      if (!tableService || !user) {
+      if (!electronAPI || !user) {
         throw new Error('Servicio no disponible o usuario no autenticado');
       }
-
-      if (user.role !== 'admin') {
-        throw new Error('Solo los administradores pueden cerrar mesas');
-      }
-
-      const result = await tableService.closeTable(tableId, paymentMethod, tip);
       
-      // Actualizar la mesa en el estado
-      setTables(prevTables => 
-        prevTables.map(table => 
-          table.id === tableId ? result.table : table
-        )
-      );
+      const result = await electronAPI.closeOrder(tableId, cart, paymentMethod, tip);
+      
+      await refreshTablesStatus();
 
       if (selectedTable && selectedTable.id === tableId) {
         setSelectedTable(null);
       }
-
-      await loadTableStats();
 
       return result;
     } catch (error) {
@@ -272,29 +202,37 @@ export const TableProvider = ({ children }) => {
     }
   };
 
-  // Función para crear una nueva mesa (solo administradores)
+  // Función para guardar el layout de las mesas
+  const saveTableLayout = async (layoutTables) => {
+    try {
+      setLoading(true);
+      setError('');
+      if (!electronAPI) {
+        throw new Error('API no disponible');
+      }
+      await electronAPI.updateTablePositions(layoutTables);
+      await refreshTablesStatus();
+    } catch (error) {
+      const errorMessage = error.message || 'Error al guardar el plano de mesas';
+      setError(errorMessage);
+      throw new Error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const createTable = async (tableData) => {
     try {
       setLoading(true);
       setError('');
-
-      if (!tableService || !user) {
-        throw new Error('Servicio no disponible o usuario no autenticado');
+      if (!electronAPI) {
+        throw new Error('API no disponible');
       }
-
-      if (user.role !== 'admin') {
-        throw new Error('Solo los administradores pueden crear mesas');
-      }
-
-      const newTable = await tableService.createTable(tableData);
-      
-      // Agregar la nueva mesa al estado
-      setTables(prevTables => [...prevTables, newTable]);
-      await loadTableStats();
-
+      const newTable = await electronAPI.createTable(tableData);
+      await refreshTablesStatus();
       return newTable;
     } catch (error) {
-      const errorMessage = error.message || 'Error al crear mesa';
+      const errorMessage = error.message || 'Error al crear la mesa';
       setError(errorMessage);
       throw new Error(errorMessage);
     } finally {
@@ -302,57 +240,31 @@ export const TableProvider = ({ children }) => {
     }
   };
 
-  // Función para actualizar la posición de una mesa
   const updateTablePosition = async (tableId, x, y) => {
     try {
-      if (!tableService) {
-        throw new Error('Servicio de mesas no disponible');
+      if (!electronAPI) {
+        throw new Error('API no disponible');
       }
-
-      const updatedTable = await tableService.updateTablePosition(tableId, x, y);
-      
-      // Actualizar la mesa en el estado
-      setTables(prevTables => 
-        prevTables.map(table => 
-          table.id === tableId ? updatedTable : table
-        )
+      await electronAPI.updateTablePosition(tableId, x, y);
+      setTables(prevTables =>
+        prevTables.map(t => (t.id === tableId ? { ...t, posicion_x: x, posicion_y: y } : t))
       );
-
-      return updatedTable;
     } catch (error) {
-      console.error('Error al actualizar posición de mesa:', error);
-      throw error;
+      console.error('Error al actualizar posición:', error);
     }
   };
 
-  // Función para eliminar una mesa (solo administradores)
   const deleteTable = async (tableId) => {
     try {
       setLoading(true);
       setError('');
-
-      if (!tableService || !user) {
-        throw new Error('Servicio no disponible o usuario no autenticado');
+      if (!electronAPI) {
+        throw new Error('API no disponible');
       }
-
-      if (user.role !== 'admin') {
-        throw new Error('Solo los administradores pueden eliminar mesas');
-      }
-
-      await tableService.deleteTable(tableId);
-      
-      // Remover la mesa del estado
-      setTables(prevTables => prevTables.filter(table => table.id !== tableId));
-      
-      if (selectedTable && selectedTable.id === tableId) {
-        setSelectedTable(null);
-      }
-
-      await loadTableStats();
-
-      return { success: true };
+      await electronAPI.deleteTable(tableId);
+      await refreshTablesStatus();
     } catch (error) {
-      const errorMessage = error.message || 'Error al eliminar mesa';
+      const errorMessage = error.message || 'Error al eliminar la mesa';
       setError(errorMessage);
       throw new Error(errorMessage);
     } finally {
@@ -360,17 +272,22 @@ export const TableProvider = ({ children }) => {
     }
   };
 
-  // Función para obtener el estado visual de una mesa
-  const getTableStatus = async (tableId) => {
+  const updateTableDetails = async (tableId, details) => {
     try {
-      if (!tableService) {
-        throw new Error('Servicio de mesas no disponible');
+      setLoading(true);
+      setError('');
+      if (!electronAPI) {
+        throw new Error('API no disponible');
       }
-
-      return await tableService.getTableStatus(tableId);
+      const updatedTable = await electronAPI.updateTableDetails(tableId, details);
+      await refreshTablesStatus();
+      return updatedTable;
     } catch (error) {
-      console.error('Error al obtener estado de mesa:', error);
-      return null;
+      const errorMessage = error.message || 'Error al actualizar detalles de la mesa';
+      setError(errorMessage);
+      throw new Error(errorMessage);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -392,9 +309,8 @@ export const TableProvider = ({ children }) => {
     error,
     tableStats,
     
-    // Funciones de carga
+    // Funciones de carga y refresco
     loadTables,
-    loadTableStats,
     refreshTablesStatus,
     
     // Funciones de filtrado
@@ -404,16 +320,16 @@ export const TableProvider = ({ children }) => {
     openTable,
     updateTableOrder,
     printTableBill,
-    reopenTable,
     closeTable,
     
-    // Funciones de administración
+    // Funciones de administración de plano
+    saveTableLayout,
     createTable,
     updateTablePosition,
     deleteTable,
+    updateTableDetails,
     
     // Funciones de utilidad
-    getTableStatus,
     setSelectedTable,
     clearSelectedTable,
     clearError

@@ -1,8 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-const { ipcRenderer } = window.require ? window.require('electron') : {};
-const userService = window.require ? window.require('../services/userService') : null;
-
 const AuthContext = createContext();
 
 export const useAuth = () => {
@@ -44,11 +41,11 @@ export const AuthProvider = ({ children }) => {
       setLoading(true);
       setError('');
 
-      if (!userService) {
-        throw new Error('Servicio de usuario no disponible');
+      if (!window.electronAPI || !window.electronAPI.user) {
+        throw new Error('La API de Electron no está disponible.');
       }
 
-      const userData = await userService.authenticate(email, password);
+      const userData = await window.electronAPI.user.authenticate(email, password);
       
       if (!userData) {
         throw new Error('Credenciales inválidas');
@@ -96,11 +93,11 @@ export const AuthProvider = ({ children }) => {
       setLoading(true);
       setError('');
 
-      if (!userService || !user) {
-        throw new Error('Usuario no autenticado');
+      if (!window.electronAPI || !window.electronAPI.user || !user) {
+        throw new Error('Usuario no autenticado o API no disponible');
       }
 
-      await userService.changePassword(user.id, currentPassword, newPassword);
+      await window.electronAPI.user.changePassword(user.id, currentPassword, newPassword);
       
       return { success: true };
     } catch (error) {
@@ -135,12 +132,12 @@ export const AuthProvider = ({ children }) => {
   // Función para validar sesión actual
   const validateSession = async () => {
     try {
-      if (!user || !userService) {
+      if (!user || !window.electronAPI || !window.electronAPI.user) {
         return false;
       }
 
       // Verificar que el usuario aún existe y está activo
-      const currentUser = await userService.getUserById(user.id);
+      const currentUser = await window.electronAPI.user.getUserById(user.id);
       
       if (!currentUser || currentUser.activo !== 1) {
         logout();
@@ -158,11 +155,11 @@ export const AuthProvider = ({ children }) => {
   // Función para refrescar información del usuario
   const refreshUserData = async () => {
     try {
-      if (!user || !userService) {
+      if (!user || !window.electronAPI || !window.electronAPI.user) {
         return;
       }
 
-      const updatedUser = await userService.getUserById(user.id);
+      const updatedUser = await window.electronAPI.user.getUserById(user.id);
       
       if (updatedUser) {
         updateUser(updatedUser);

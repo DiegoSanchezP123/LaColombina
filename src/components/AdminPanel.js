@@ -106,8 +106,8 @@ const AdminPanel = () => {
   return (
     <div className="min-h-screen bg-gray-50 flex">
       {/* Sidebar */}
-      <div className="w-64 bg-white shadow-lg">
-        <div className="p-6 border-b border-gray-200">
+      <div className="w-64 bg-white shadow-lg flex flex-col">
+        <div className="p-6 border-b border-gray-200 flex-shrink-0">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 bg-primary-600 rounded-lg flex items-center justify-center">
               <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -122,7 +122,7 @@ const AdminPanel = () => {
           </div>
         </div>
         
-        <nav className="mt-6">
+        <nav className="flex-1 mt-6 overflow-y-auto">
           <div className="px-3">
             {menuItems.map((item) => (
               <Link
@@ -139,37 +139,42 @@ const AdminPanel = () => {
               </Link>
             ))}
           </div>
-          
-          <div className="mt-6 pt-6 border-t border-gray-200 px-3">
-            <Link
-              to="/dashboard"
-              className="flex items-center px-3 py-2 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-            >
-              <span className="mr-3">🏠</span>
-              Volver al POS
-            </Link>
-            
-            <button
-              onClick={logout}
-              className="w-full flex items-center px-3 py-2 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-            >
-              <span className="mr-3">🚪</span>
-              Cerrar Sesión
-            </button>
-          </div>
         </nav>
+
+        <div className="mt-auto p-3 border-t border-gray-200 flex-shrink-0">
+          <button
+            onClick={logout}
+            className="w-full flex items-center px-3 py-2 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+          >
+            <span className="mr-3">🚪</span>
+            Cerrar Sesión
+          </button>
+        </div>
       </div>
 
       {/* Main content */}
-      <div className="flex-1 overflow-auto">
-        <Routes>
-          <Route path="" element={<Dashboard />} />
-          <Route path="floor-plan" element={<FloorPlanEditor />} />
-          <Route path="products" element={<ProductManagement />} />
-          <Route path="users" element={<UserManagement />} />
-          <Route path="reports" element={<Reports />} />
-          <Route path="settings" element={<Settings />} />
-        </Routes>
+      <div className="flex-1 flex flex-col overflow-auto">
+        {/* Top bar for back navigation */}
+        <div className="flex-shrink-0 bg-white shadow-sm p-2 border-b">
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+          >
+            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+            Volver al POS
+          </Link>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          <Routes>
+            <Route path="" element={<Dashboard />} />
+            <Route path="floor-plan" element={<FloorPlanEditor />} />
+            <Route path="products" element={<ProductManagement />} />
+            <Route path="users" element={<UserManagement />} />
+            <Route path="reports" element={<Reports />} />
+            <Route path="settings" element={<Settings />} />
+          </Routes>
+        </div>
       </div>
     </div>
   );

@@ -1,9 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './AuthContext';
 
-const { ipcRenderer } = window.require ? window.require('electron') : {};
-const productService = window.require ? window.require('../services/productService') : null;
-
 const ProductContext = createContext();
 
 export const useProduct = () => {
@@ -52,11 +49,11 @@ export const ProductProvider = ({ children }) => {
       setLoading(true);
       setError('');
 
-      if (!productService) {
-        throw new Error('Servicio de productos no disponible');
+      if (!window.electronAPI || !window.electronAPI.product) {
+        throw new Error('La API de productos de Electron no está disponible.');
       }
 
-      const productsData = await productService.getAllProducts();
+      const productsData = await window.electronAPI.product.getAllProducts();
       setProducts(productsData);
 
       // Organizar productos por categoría
@@ -81,22 +78,8 @@ export const ProductProvider = ({ children }) => {
   };
 
   // Función para buscar productos
-  const searchProducts = async (term) => {
-    try {
-      setSearchTerm(term);
-      
-      if (!productService || term.trim() === '') {
-        return filteredProducts;
-      }
-
-      const searchResults = await productService.searchProducts(term);
-      setFilteredProducts(searchResults);
-      
-      return searchResults;
-    } catch (error) {
-      console.error('Error al buscar productos:', error);
-      return [];
-    }
+  const searchProducts = (term) => {
+    setSearchTerm(term);
   };
 
   // Función para crear un nuevo producto (solo administradores)
@@ -105,30 +88,14 @@ export const ProductProvider = ({ children }) => {
       setLoading(true);
       setError('');
 
-      if (!productService || !user) {
-        throw new Error('Servicio no disponible o usuario no autenticado');
+      if (!window.electronAPI || !window.electronAPI.product || !user || user.role !== 'admin') {
+        throw new Error('Acción no permitida o API no disponible.');
       }
 
-      if (user.role !== 'admin') {
-        throw new Error('Solo los administradores pueden crear productos');
-      }
-
-      // Validar datos del producto
-      const validationErrors = productService.validateProductData(productData);
-      if (validationErrors.length > 0) {
-        throw new Error(validationErrors.join(', '));
-      }
-
-      const newProduct = await productService.createProduct(productData);
+      const newProduct = await window.electronAPI.product.createProduct(productData);
       
-      // Agregar el nuevo producto al estado
-      setProducts(prevProducts => [...prevProducts, newProduct]);
-      
-      // Actualizar productos por categoría
-      setProductsByCategory(prev => ({
-        ...prev,
-        [newProduct.categoria]: [...prev[newProduct.categoria], newProduct]
-      }));
+      // Recargar productos para reflejar el nuevo
+      await loadProducts();
 
       return newProduct;
     } catch (error) {
@@ -146,24 +113,13 @@ export const ProductProvider = ({ children }) => {
       setLoading(true);
       setError('');
 
-      if (!productService || !user) {
-        throw new Error('Servicio no disponible o usuario no autenticado');
+      if (!window.electronAPI || !window.electronAPI.product || !user || user.role !== 'admin') {
+        throw new Error('Acción no permitida o API no disponible.');
       }
 
-      if (user.role !== 'admin') {
-        throw new Error('Solo los administradores pueden actualizar productos');
-      }
-
-      const updatedProduct = await productService.updateProduct(productId, productData);
+      const updatedProduct = await window.electronAPI.product.updateProduct(productId, productData);
       
-      // Actualizar el producto en el estado
-      setProducts(prevProducts => 
-        prevProducts.map(product => 
-          product.id === productId ? updatedProduct : product
-        )
-      );
-
-      // Recargar productos por categoría
+      // Recargar productos para reflejar la actualización
       await loadProducts();
 
       return updatedProduct;
@@ -175,76 +131,29 @@ export const ProductProvider = ({ children }) => {
       setLoading(false);
     }
   };
-
-  // Función para activar/desactivar un producto (solo administradores)
-  const toggleProductStatus = async (productId) => {
-    try {
-      setLoading(true);
-      setError('');
-
-      if (!productService || !user) {
-        throw new Error('Servicio no disponible o usuario no autenticado');
-      }
-
-      if (user.role !== 'admin') {
-        throw new Error('Solo los administradores pueden cambiar el estado de productos');
-      }
-
-      const result = await productService.toggleProductStatus(productId);
-      
-      // Actualizar el producto en el estado
-      setProducts(prevProducts => 
-        prevProducts.map(product => 
-          product.id === productId ? { ...product, activo: result.activo } : product
-        )
-      );
-
-      // Recargar productos por categoría para reflejar cambios
-      await loadProducts();
-
-      return result;
-    } catch (error) {
-      const errorMessage = error.message || 'Error al cambiar estado del producto';
-      setError(errorMessage);
-      throw new Error(errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Función para eliminar un producto (solo administradores)
+  
+  // Función para eliminar un producto (realmente es un soft delete)
   const deleteProduct = async (productId) => {
     try {
-      setLoading(true);
-      setError('');
+        setLoading(true);
+        setError('');
 
-      if (!productService || !user) {
-        throw new Error('Servicio no disponible o usuario no autenticado');
-      }
+        if (!window.electronAPI || !window.electronAPI.product || !user || user.role !== 'admin') {
+            throw new Error('Acción no permitida o API no disponible.');
+        }
 
-      if (user.role !== 'admin') {
-        throw new Error('Solo los administradores pueden eliminar productos');
-      }
+        await window.electronAPI.product.deleteProduct(productId);
+        
+        // Recargar la lista de productos para reflejar el cambio de estado
+        await loadProducts();
 
-      await productService.deleteProduct(productId);
-      
-      // Remover el producto del estado (soft delete, así que realmente se marca como inactivo)
-      setProducts(prevProducts => 
-        prevProducts.map(product => 
-          product.id === productId ? { ...product, activo: 0 } : product
-        )
-      );
-
-      // Recargar productos para reflejar cambios
-      await loadProducts();
-
-      return { success: true };
+        return { success: true };
     } catch (error) {
-      const errorMessage = error.message || 'Error al eliminar producto';
-      setError(errorMessage);
-      throw new Error(errorMessage);
+        const errorMessage = error.message || 'Error al eliminar producto';
+        setError(errorMessage);
+        throw new Error(errorMessage);
     } finally {
-      setLoading(false);
+        setLoading(false);
     }
   };
 
@@ -252,42 +161,18 @@ export const ProductProvider = ({ children }) => {
   const getProductById = (productId) => {
     return products.find(product => product.id === productId);
   };
-
-  // Función para obtener productos más vendidos
-  const getTopSellingProducts = async (limit = 10) => {
-    try {
-      if (!productService) {
-        throw new Error('Servicio de productos no disponible');
-      }
-
-      return await productService.getTopSellingProducts(limit);
-    } catch (error) {
-      console.error('Error al obtener productos más vendidos:', error);
-      return [];
-    }
-  };
-
+  
   // Función para obtener estadísticas de productos
   const getProductStats = async () => {
     try {
-      if (!productService) {
-        throw new Error('Servicio de productos no disponible');
+      if (!window.electronAPI || !window.electronAPI.product) {
+        throw new Error('La API de productos no está disponible.');
       }
-
-      return await productService.getProductStats();
+      return await window.electronAPI.product.getProductsStats();
     } catch (error) {
       console.error('Error al obtener estadísticas de productos:', error);
       return null;
     }
-  };
-
-  // Función para validar datos de producto
-  const validateProductData = (productData) => {
-    if (!productService) {
-      return ['Servicio de productos no disponible'];
-    }
-
-    return productService.validateProductData(productData);
   };
 
   // Función para calcular el tiempo estimado de preparación de un pedido
@@ -355,14 +240,11 @@ export const ProductProvider = ({ children }) => {
     // Funciones de gestión (admin)
     createProduct,
     updateProduct,
-    toggleProductStatus,
     deleteProduct,
     
     // Funciones de utilidad
     getProductById,
-    getTopSellingProducts,
     getProductStats,
-    validateProductData,
     calculateOrderPreparationTime,
     calculateOrderTotal,
     formatPrice,
