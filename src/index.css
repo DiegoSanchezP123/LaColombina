@@ -1,0 +1,176 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+/* Estilos base personalizados */
+@layer base {
+  body {
+    font-family: 'Inter', sans-serif;
+    @apply bg-gray-50 text-gray-900 antialiased;
+  }
+  
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #f1f5f9;
+  }
+  
+  *::-webkit-scrollbar {
+    width: 8px;
+  }
+  
+  *::-webkit-scrollbar-track {
+    @apply bg-gray-100;
+  }
+  
+  *::-webkit-scrollbar-thumb {
+    @apply bg-gray-300 rounded-full;
+  }
+  
+  *::-webkit-scrollbar-thumb:hover {
+    @apply bg-gray-400;
+  }
+}
+
+/* Componentes personalizados */
+@layer components {
+  .btn-primary {
+    @apply bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2;
+  }
+  
+  .btn-secondary {
+    @apply bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium py-2 px-4 rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2;
+  }
+  
+  .btn-success {
+    @apply bg-secondary-600 hover:bg-secondary-700 text-white font-medium py-2 px-4 rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-secondary-500 focus:ring-offset-2;
+  }
+  
+  .btn-danger {
+    @apply bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2;
+  }
+  
+  .btn-warning {
+    @apply bg-yellow-600 hover:bg-yellow-700 text-white font-medium py-2 px-4 rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:ring-offset-2;
+  }
+  
+  .input-field {
+    @apply w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent;
+  }
+  
+  .card {
+    @apply bg-white rounded-lg shadow-md border border-gray-200;
+  }
+  
+  .mesa-component {
+    @apply relative cursor-pointer rounded-lg border-2 border-gray-300 p-4 text-center font-semibold transition-all duration-300 hover:shadow-lg;
+    min-height: 80px;
+    min-width: 80px;
+  }
+  
+  .mesa-disponible {
+    @apply bg-gray-100 border-gray-300 text-gray-700 hover:bg-gray-200;
+  }
+  
+  .mesa-ocupada-verde {
+    @apply bg-green-500 border-green-600 text-white shadow-lg;
+  }
+  
+  .mesa-ocupada-amarillo {
+    @apply bg-yellow-500 border-yellow-600 text-white shadow-lg animate-pulse-slow;
+  }
+  
+  .mesa-ocupada-rojo {
+    @apply bg-red-500 border-red-600 text-white shadow-lg animate-bounce-subtle;
+  }
+  
+  .mesa-cuenta-impresa {
+    @apply bg-blue-500 border-blue-600 text-white shadow-lg;
+  }
+  
+  .zone-container {
+    @apply bg-white rounded-lg shadow-sm border border-gray-200 p-4 mb-4;
+  }
+  
+  .zone-title {
+    @apply text-lg font-semibold text-gray-800 mb-3 border-b border-gray-200 pb-2;
+  }
+  
+  .modal-overlay {
+    @apply fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50;
+  }
+  
+  .modal-content {
+    @apply bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-screen overflow-y-auto m-4;
+  }
+  
+  .timer-display {
+    @apply font-mono text-lg font-semibold;
+  }
+  
+  .timer-normal {
+    @apply text-green-600;
+  }
+  
+  .timer-warning {
+    @apply text-yellow-600;
+  }
+  
+  .timer-danger {
+    @apply text-red-600;
+  }
+}
+
+/* Utilidades personalizadas */
+@layer utilities {
+  .text-shadow {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  }
+  
+  .text-shadow-lg {
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  }
+  
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Animaciones personalizadas para impresión */
+@keyframes printing {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.printing-animation {
+  animation: printing 1s ease-in-out infinite;
+}
+
+/* Estilos para drag and drop en el editor de planos */
+.draggable {
+  cursor: move;
+  user-select: none;
+}
+
+.dragging {
+  opacity: 0.5;
+  z-index: 1000;
+}
+
+.drop-zone {
+  min-height: 200px;
+  border: 2px dashed #cbd5e1;
+  border-radius: 8px;
+  @apply bg-gray-50;
+}
+
+.drop-zone.drag-over {
+  border-color: #3b82f6;
+  @apply bg-blue-50;
+}
